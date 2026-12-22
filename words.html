@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 漢字筆畫學習工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cnchar/cnchar.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cnchar-poly/cnchar.poly.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f4f8;
+            padding-top: 50px;
+        }
+        h1 { color: #333; }
+        
+        .controls {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        input {
+            padding: 10px;
+            font-size: 18px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            width: 150px;
+            text-align: center;
+        }
+        
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover { background-color: #45a049; }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        /* 注音顯示區 */
+        #zhuyin-display {
+            font-size: 24px;
+            color: #d32f2f;
+            margin-bottom: 10px;
+            font-weight: bold;
+            height: 30px; /* 佔位防止跳動 */
+        }
+
+        /* 田字格容器 */
+        #character-target {
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>✨ AI 寫字小老師</h1>
+
+    <div class="controls">
+        <input type="text" id="charInput" placeholder="輸入一個字 (例: 愛)" maxlength="1" value="愛">
+        <button onclick="renderCharacter()">開始示範</button>
+        <button onclick="replayAnimation()" style="background-color: #2196F3;">重播</button>
+    </div>
+
+    <div class="card">
+        <div id="zhuyin-display">ㄞˋ</div>
+        <div id="character-target"></div>
+    </div>
+
+    <script>
+        let writer;
+
+        function renderCharacter() {
+            const char = document.getElementById('charInput').value;
+            if (!char) return;
+
+            // 1. 獲取並顯示注音 (使用 cnchar 庫)
+            // 這裡設定顯示繁體字的注音
+            const zhuyin = cnchar.spell(char, 'tone', 'poly'); 
+            // 注意：cnchar 預設可能是拼音，這裡簡化處理，實際開發建議接教育部字典 API
+            // 這裡為了演示，如果庫抓不到注音，我們暫時隱藏或顯示預設
+            document.getElementById('zhuyin-display').innerText = `注音：${zhuyin || '查詢中...'}`;
+
+            // 清空舊的字
+            document.getElementById('character-target').innerHTML = '';
+
+            // 2. 初始化 Hanzi Writer
+            // 寬度 200px, 筆畫顏色黑色, 田字格背景
+            writer = HanziWriter.create('character-target', char, {
+                width: 250,
+                height: 250,
+                padding: 5,
+                strokeColor: '#333333',     // 筆畫顏色
+                radicalColor: '#168F16',    // 部首顏色 (可選)
+                showOutline: true,          // 顯示灰色底稿
+                strokeAnimationSpeed: 1,    // 書寫速度
+                delayBetweenStrokes: 200,   // 筆畫間隔
+                showCharacter: false,       // 一開始不顯示完整的字
+                
+                // 田字格設定
+                showHintAfterMisses: 3,
+                highlightOnComplete: true,
+                outlineColor: '#DDD',
+                // 背景網格線
+                backgroundType: 'grid', // 生成田字格
+            });
+
+            // 3. 開始動畫
+            writer.animateCharacter();
+        }
+
+        function replayAnimation() {
+            if (writer) {
+                // 先隱藏筆畫再重新寫
+                writer.hideCharacter();
+                writer.animateCharacter();
+            }
+        }
+
+        // 頁面載入時預設執行一次
+        window.onload = renderCharacter;
+    </script>
+</body>
+</html>
