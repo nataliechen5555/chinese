@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台灣新聞中心</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#f2f3f7;color:#222}
+header{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;padding:16px;text-align:center}
+h1{font-size:1.6rem;margin-bottom:12px}
+.clocks{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.clock{background:rgba(255,255,255,.18);border-radius:10px;padding:8px 14px;min-width:120px}
+.clock b{display:block;font-size:1.2rem;font-variant-numeric:tabular-nums}
+.clock small{opacity:.85}
+main{max-width:1100px;margin:auto;padding:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button{border:1px solid #764ba2;background:#fff;color:#764ba2;border-radius:20px;padding:7px 14px;cursor:pointer}
+button.on{background:#764ba2;color:#fff}
+#status{font-size:.9rem;color:#555;margin-bottom:12px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+article{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px #0001;display:flex;flex-direction:column}
+article img{width:100%;height:160px;object-fit:cover}
+.body{padding:16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.meta{font-size:.82rem;color:#667}
+h2{font-size:1.1rem;line-height:1.5}
+p{color:#555;font-size:.93rem;line-height:1.6}
+a{color:#5a4fcf;font-weight:600;text-decoration:none;margin-top:auto}
+
+body{background:#fff7ef}
+header{background:linear-gradient(135deg,#ff7a45,#ff4d6d)}
+button{border-color:#e8453c;color:#c9352d}
+button.on{background:#e8453c;color:#fff}
+a{color:#c9352d}
+article{border-top:4px solid #ff7a45;transition:transform .2s}
+article:hover{transform:translateY(-5px)}
+.clocks{max-width:1100px;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+.clock{min-width:0}
+.clock .icon{font-size:1.8rem;display:block}
+.clock small{display:block;font-size:.78rem}
+#wstatus{font-size:.8rem;margin-top:8px}
+#wstatus a{color:#fff}
+.sites{margin-top:24px;display:flex;flex-wrap:wrap;gap:12px;font-size:.9rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏝️ 台灣新聞中心 📰</h1>
+  <div class="clocks" id="clocks"></div>
+  <div id="wstatus">⛅ 天氣載入中…</div>
+</header>
+<main>
+  <div class="bar" id="bar"><button id="refresh">🔄 重新整理</button></div>
+  <div id="status" role="status"></div>
+  <div id="list"></div>
+  <nav class="sites" id="sites">🔗 官方網站：</nav>
+</main>
+<script>
+// 城市：名稱、緯度、經度
+const CITIES = [['台北',25.04,121.56],['新北',25.01,121.46],['桃園',24.99,121.30],['新竹',24.81,120.97],['台中',24.15,120.67],['台南',22.99,120.21],['高雄',22.63,120.30],['花蓮',23.98,121.60]];
+// 沒有確認到官方訂閱源的媒體，改用 Google 新聞篩選該網站
+const gnews = site => `https://news.google.com/rss/search?q=site:${site}+when:1d&hl=zh-TW&gl=TW&ceid=TW:zh-Hant`;
+const FEEDS = [
+  {name:'中央社', icon:'🏛️', home:'https://www.cna.com.tw/', urls:['politics','social','lifehealth','finance'].map(c => 'https://feeds.feedburner.com/rsscna/' + c)},
+  {name:'公視', icon:'📺', home:'https://news.pts.org.tw/', url:'https://news.pts.org.tw/xml/newsfeed.xml'},
+  {name:'ETtoday', icon:'⚡', home:'https://www.ettoday.net/', url:'https://feeds.feedburner.com/ettoday/realtime'},
+  {name:'自由時報', icon:'🗽', home:'https://news.ltn.com.tw/', url:'https://news.ltn.com.tw/rss/all.xml'},
+  {name:'聯合新聞網', icon:'🗞️', home:'https://udn.com/', url:gnews('udn.com'), google:true},
+  {name:'TVBS', icon:'🎥', home:'https://news.tvbs.com.tw/', url:gnews('news.tvbs.com.tw'), google:true},
+  {name:'NOWnews', icon:'⏱️', home:'https://www.nownews.com/', url:gnews('nownews.com'), google:true},
+  {name:'Newtalk', icon:'💬', home:'https://newtalk.tw/', url:'https://newtalk.tw/rss/all/'}
+];
+const KEY = 'twNewsCache';
+let news = [], filter = '全部', busy = false;
+const $ = id => document.getElementById(id);
+
+// 天氣代碼 → emoji 與說明
+function sky(code, day){
+  if(code === 0) return [day ? '☀️' : '🌙','晴朗'];
+  if(code <= 2) return [day ? '🌤️' : '☁️','晴時多雲'];
+  if(code === 3) return ['☁️','陰天'];
+  if(code <= 48) return ['🌫️','有霧'];
+  if(code <= 57) return ['🌦️','毛毛雨'];
+  if(code <= 67) return ['🌧️','下雨'];
+  if(code <= 77) return ['❄️','下雪'];
+  if(code <= 82) return ['🌧️','陣雨'];
+  if(code <= 86) return ['❄️','陣雪'];
+  return ['⛈️','雷雨'];
+}
+async function loadWeather(){
+  try {
+    const q = `latitude=${CITIES.map(c=>c[1])}&longitude=${CITIES.map(c=>c[2])}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTaipei&forecast_days=1`;
+    const data = JSON.parse(await get('https://api.open-meteo.com/v1/forecast?' + q));
+    $('clocks').innerHTML = data.map((d,i) => {
+      const [icon,text] = sky(d.current.weather_code, d.current.is_day), y = d.daily;
+      return `<div class="clock">${CITIES[i][0]}<span class="icon">${icon}</span><b>${Math.round(d.current.temperature_2m)}°C</b><small>${text}</small><small>${Math.round(y.temperature_2m_min[0])}–${Math.round(y.temperature_2m_max[0])}°C</small><small>☔ ${y.precipitation_probability_max[0] ?? '--'}%</small></div>`;
+    }).join('');
+    $('wstatus').innerHTML = `更新於 ${fmt(Date.now())}・天氣資料：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>`;
+  } catch { $('wstatus').textContent = '⚠️ 天氣暫時無法取得，稍後自動重試'; }
+}
+
+async function get(url){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
+  try { const r = await fetch(url,{signal:c.signal}); if(!r.ok) throw new Error(r.status); return await r.text(); }
+  finally { clearTimeout(t); }
+}
+const plain = html => (new DOMParser().parseFromString(html || '','text/html').body.textContent || '').trim();
+
+async function viaRss2json(feed){
+  const data = JSON.parse(await get('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(feed.url)));
+  if(data.status !== 'ok') throw new Error('rss2json');
+  return data.items.map(i => ({title:i.title, link:i.link, desc:i.description, img:i.thumbnail || i.enclosure?.link,
+    time:Date.parse((i.pubDate || '').replace(' ','T') + 'Z')}));
+}
+// 備援：透過另一個代理取得原始 RSS 自行解析
+async function viaProxy(feed){
+  const xml = new DOMParser().parseFromString(await get('https://api.allorigins.win/raw?url=' + encodeURIComponent(feed.url)),'text/xml');
+  return [...xml.querySelectorAll('item, entry')].map(i => {
+    const v = tag => i.getElementsByTagName(tag)[0]?.textContent.trim() || '';
+    return {title:v('title'), link:v('link') || i.getElementsByTagName('link')[0]?.getAttribute('href'),
+      desc:v('description') || v('summary') || v('content'), time:Date.parse(v('pubDate') || v('published') || v('updated'))};
+  });
+}
+async function loadFeed(feed){
+  let items;
+  const one = async url => { try { return await viaRss2json({url}); } catch { return await viaProxy({url}); } };
+  items = (await Promise.allSettled((feed.urls || [feed.url]).map(one))).flatMap(r => r.value || []);
+  if(!items.length) throw new Error('empty');
+  return items.sort((a,b) => (b.time || 0) - (a.time || 0)).slice(0,10).map(i => ({...i, source:feed.name,
+    title:feed.google ? plain(i.title).replace(/\s+-\s+[^-]+$/,'') : plain(i.title),
+    desc:feed.google ? '' : plain(i.desc).slice(0,100)}));
+}
+
+function el(tag, text, cls){ const e = document.createElement(tag); if(text) e.textContent = text; if(cls) e.className = cls; return e; }
+const safe = u => /^https?:\/\//i.test(u || '');
+const fmt = t => t ? new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}) : '時間未提供';
+
+function render(){
+  $('list').replaceChildren(...news.filter(n => filter === '全部' || n.source === filter).map(n => {
+    const card = el('article'), body = el('div','','body');
+    if(safe(n.img)){ const img = el('img'); img.src = n.img; img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove(); card.append(img); }
+    body.append(el('div', `${FEEDS.find(f => f.name === n.source)?.icon || '📰'} ${n.source}・🕒 ${fmt(n.time)}`,'meta'), el('h2', n.title), el('p', n.desc));
+    if(safe(n.link)){ const a = el('a','👉 閱讀原文'); a.href = n.link; a.target = '_blank'; a.rel = 'noopener'; body.append(a); }
+    card.append(body); return card;
+  }));
+}
+
+async function loadNews(){
+  if(busy) return; busy = true;
+  $('status').textContent = '正在取得最新新聞…';
+  const results = await Promise.allSettled(FEEDS.map(loadFeed));
+  const failed = FEEDS.filter((f,i) => results[i].status === 'rejected').map(f => f.name);
+  if(failed.length < FEEDS.length){
+    // 失敗的來源保留上次抓到的內容
+    news = [...results.flatMap(r => r.value || []), ...news.filter(n => failed.includes(n.source))]
+      .sort((a,b) => (b.time || 0) - (a.time || 0));
+    try { localStorage.setItem(KEY, JSON.stringify(news)); } catch {}
+    $('status').textContent = `檢查時間：${fmt(Date.now())}（每 10 分鐘自動更新）` + (failed.length ? `；暫時無法取得：${failed.join('、')}` : '');
+  } else {
+    $('status').textContent = '⚠️ 無法取得新聞，請檢查網路後重試。' + (news.length ? '目前顯示的是上次的內容。' : '');
+  }
+  render(); busy = false;
+}
+
+FEEDS.forEach(f => { const a = el('a', `${f.icon} ${f.name}`); a.href = f.home; a.target = '_blank'; a.rel = 'noopener'; $('sites').append(a); });
+['全部', ...FEEDS.map(f => f.name)].forEach(name => {
+  const b = el('button', name, name === filter ? 'on' : '');
+  b.onclick = () => { filter = name; document.querySelectorAll('#bar button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+  $('bar').append(b);
+});
+$('refresh').onclick = loadNews;
+try { news = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+loadWeather(); setInterval(loadWeather, 600000);
+render(); loadNews(); setInterval(loadNews, 600000);
+</script>
+</body>
+</html>
