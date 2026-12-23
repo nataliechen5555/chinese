@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小小新聞樂園</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#f1fbf2;color:#1f3325}
+header{background:linear-gradient(135deg,#0f8f5f,#3fbf5f 55%,#a8e063);color:#fff;padding:18px 16px;text-align:center}
+h1{font-size:1.8rem;text-shadow:0 2px 4px #0004}
+header>p{margin:4px 0 12px;font-weight:600;text-shadow:0 1px 3px #0005}
+.header-tools{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.words{max-width:1100px;margin:auto;display:grid;grid-template-columns:repeat(8,1fr);gap:10px}
+@media(max-width:800px){.words{grid-template-columns:repeat(4,1fr)}}
+.word{background:#fff;border:0;border-radius:16px;padding:10px 4px;color:#146c43;cursor:pointer;box-shadow:0 4px 10px #0002;transition:transform .2s;font:inherit}
+.word:hover{transform:translateY(-5px) rotate(-2deg)}
+.word span{display:block;font-size:2.3rem}
+.word b{display:block;font-size:1.05rem}
+main{max-width:1100px;margin:auto;padding:16px}
+h2{margin:20px 0 12px;font-size:1.3rem;color:#146c43}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.btn{border:1px solid #1b8a55;background:#fff;color:#146c43;border-radius:20px;padding:7px 15px;cursor:pointer;font:inherit}
+.btn:hover{transform:translateY(-1px)}
+.btn.on{background:#1b8a55;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+article{background:#fff;border-radius:16px;border-top:5px solid #4cc46a;padding:16px;box-shadow:0 3px 12px #0f8f5f1a;display:flex;flex-direction:column;gap:8px;transition:transform .2s}
+article:hover{transform:translateY(-5px)}
+h3{font-size:1.08rem;line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tags i{font-style:normal;font-size:.8rem;background:#e6f6e8;border-radius:10px;padding:3px 9px}
+.meta{font-size:.82rem;color:#567060}
+a.go{margin-top:auto;align-self:flex-start;background:linear-gradient(135deg,#0f8f5f,#3aab4f);color:#fff;text-decoration:none;border-radius:20px;padding:8px 16px;font-weight:700}
+#status{font-size:.9rem;color:#567060;margin-bottom:12px}
+footer{text-align:center;padding:20px;font-size:.85rem;color:#567060}
+.tip{font-size:.92rem;color:#effff2;margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌱 小小新聞樂園 📚</h1>
+  <p>看新聞、學英文！點一點圖卡，聽聽怎麼唸 🔊</p>
+  <div class="header-tools">
+    <button class="btn" id="newWords">🔀 換一組單字</button>
+  </div>
+  <div class="tip">每次按下「換一組單字」，都會重新產生新的圖片與單字配對。</div>
+  <div class="words" id="words"></div>
+</header>
+<main>
+  <h2>🏆 推薦新聞平台</h2>
+  <div class="bar" id="bar"></div>
+  <div class="grid" id="sites"></div>
+  <h2>🆕 最新文章</h2>
+  <div class="bar"><button class="btn" id="refresh">🔄 重新整理</button></div>
+  <div id="status" role="status"></div>
+  <div class="grid" id="news"></div>
+</main>
+<footer>👨‍👩‍👧 看到不懂或讓你擔心的新聞，記得和爸爸媽媽或老師聊一聊。</footer>
+<script>
+const WORD_BANK = [
+  ['🌞','Sun','太陽'],['🌧️','Rain','下雨'],['☁️','Cloud','雲'],['🌈','Rainbow','彩虹'],
+  ['🦁','Lion','獅子'],['🐘','Elephant','大象'],['🐧','Penguin','企鵝'],['🐬','Dolphin','海豚'],
+  ['🍎','Apple','蘋果'],['🍞','Bread','麵包'],['🥛','Milk','牛奶'],['🍚','Rice','白飯'],
+  ['📚','Book','書'],['✏️','Pencil','鉛筆'],['🚌','Bus','公車'],['🚲','Bicycle','腳踏車'],
+  ['🏫','School','學校'],['🎵','Music','音樂'],['⚽','Soccer','足球'],['🎨','Art','藝術'],
+  ['🔬','Science','科學'],['🌍','World','世界'],['📰','News','新聞'],['🚀','Rocket','火箭'],
+  ['🌳','Tree','樹'],['🧠','Brain','大腦'],['🧩','Puzzle','拼圖'],['⌚','Watch','手錶']
+];
+// [名次, 名稱, 語言, 適讀, 費用, 更新, 推薦星數, 網址, RSS]
+const SITES = [
+ ['🥇','少年報導者','繁中','10–15 歲','無付費牆','持續更新',5,'https://kids.twreporter.org/'],
+ ['🥈','零鴨蛋兒童新聞','繁中','國小・有注音','完全免費','每日',5,'https://zeroegg.tw/world'],
+ ['🥉','小公視《新聞超小號》','繁中','10–13 歲','免費','每週',4,'https://ptsxs.pts.org.tw/program/pxn'],
+ ['4️⃣','BBC Newsround','英文','6–12 歲','免費','每日',4,'https://www.bbc.co.uk/newsround','https://feeds.bbci.co.uk/newsround/rss.xml'],
+ ['5️⃣','DOGOnews','英文','國小～國中','基本免費','持續更新',3,'https://www.dogonews.com/'],
+ ['6️⃣','NewsForKids.net','英文','國小','免費・有廣告','持續更新',3,'https://newsforkids.net/','https://newsforkids.net/feed/'],
+ ['7️⃣','Teaching Kids News','英文','國小～國中','免費','每週',3,'https://teachingkidsnews.com/','https://teachingkidsnews.com/feed/']
+];
+const $ = id => document.getElementById(id);
+function el(tag, text, cls){ const e = document.createElement(tag); if(text) e.textContent = text; if(cls) e.className = cls; return e; }
+function link(text, url){ const a = el('a', text, 'go'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }
+function shuffle(arr){ return [...arr].sort(() => Math.random() - 0.5); }
+function renderWords(){
+  const words = shuffle(WORD_BANK).slice(0,8);
+  $('words').replaceChildren(...words.map(([icon,en,zh]) => {
+    const b = el('button','','word');
+    b.append(el('span',icon), el('b',en), el('small',zh));
+    b.onclick = () => {
+      if(!window.speechSynthesis) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(en);
+      u.lang = 'en-US';
+      u.rate = .8;
+      speechSynthesis.speak(u);
+    };
+    return b;
+  }));
+}
+$('newWords').onclick = renderWords;
+
+function showSites(filter){
+  $('sites').replaceChildren(...SITES.filter(s => filter === '全部' || s[2] === filter).map(([rank,name,lang,age,fee,freq,stars,url]) => {
+    const c = el('article'), tags = el('div','','tags');
+    [`🗣️ ${lang}`,`🧒 ${age}`,`💰 ${fee}`,`🗓️ ${freq}`].forEach(t => tags.append(el('i',t)));
+    c.append(el('h3',`${rank} ${name}`), tags, el('div','推薦度 ' + '⭐'.repeat(stars),'meta'), link('👉 去看看',url));
+    return c;
+  }));
+}
+['全部','繁中','英文'].forEach((f,i) => {
+  const b = el('button',f,'btn' + (i ? '' : ' on'));
+  b.onclick = () => { [...$('bar').children].forEach(x => x.classList.toggle('on', x === b)); showSites(f); };
+  $('bar').append(b);
+});
+
+async function get(url){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
+  try { const r = await fetch(url,{signal:c.signal}); if(!r.ok) throw new Error(r.status); return await r.text(); }
+  finally { clearTimeout(t); }
+}
+const plain = h => (new DOMParser().parseFromString(h || '','text/html').body.textContent || '').trim();
+async function loadFeed(s){
+  let items;
+  try {
+    const d = JSON.parse(await get('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(s[8])));
+    if(d.status !== 'ok') throw new Error('rss2json');
+    items = d.items.map(i => ({title:i.title, link:i.link, desc:i.description, time:Date.parse((i.pubDate || '').replace(' ','T') + 'Z')}));
+  } catch {
+    const x = new DOMParser().parseFromString(await get('https://api.allorigins.win/raw?url=' + encodeURIComponent(s[8])),'text/xml');
+    items = [...x.querySelectorAll('item')].map(i => { const v = t => i.getElementsByTagName(t)[0]?.textContent.trim() || '';
+      return {title:v('title'), link:v('link'), desc:v('description'), time:Date.parse(v('pubDate'))}; });
+  }
+  if(!items.length) throw new Error('empty');
+  return items.slice(0,4).map(i => ({...i, source:s[1]}));
+}
+async function loadNews(){
+  $('refresh').disabled = true; $('status').textContent = '⏳ 正在找新文章…';
+  const feeds = SITES.filter(s => s[8]);
+  const res = await Promise.allSettled(feeds.map(loadFeed));
+  const items = res.flatMap(r => r.value || []).sort((a,b) => (b.time || 0) - (a.time || 0));
+  const failed = feeds.filter((s,i) => res[i].status === 'rejected').map(s => s[1]);
+  if(items.length) $('news').replaceChildren(...items.map(n => {
+    const c = el('article');
+    c.append(el('div', `📌 ${n.source}${n.time ? '・' + new Date(n.time).toLocaleDateString('zh-TW') : ''}`,'meta'), el('h3',plain(n.title)), el('p',plain(n.desc).slice(0,90),'meta'));
+    if(/^https?:\/\//i.test(n.link)) c.append(link('📖 閱讀',n.link));
+    return c;
+  }));
+  $('status').textContent = (items.length ? '✅ 已更新' : '⚠️ 目前抓不到文章，請點上面的「去看看」直接到網站閱讀') + (failed.length && items.length ? `；暫時無法取得：${failed.join('、')}` : '');
+  $('refresh').disabled = false;
+}
+$('refresh').onclick = loadNews;
+renderWords();
+showSites('全部');
+loadNews();
+setInterval(loadNews, 600000);
+</script>
+</body>
+</html>
