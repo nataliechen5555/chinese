@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世界新聞中心</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#f2f3f7;color:#222}
+header{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;padding:16px;text-align:center}
+h1{font-size:1.6rem;margin-bottom:12px}
+.clocks{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.clock{background:rgba(255,255,255,.18);border-radius:10px;padding:8px 14px;min-width:120px}
+.clock b{display:block;font-size:1.2rem;font-variant-numeric:tabular-nums}
+.clock small{opacity:.85}
+main{max-width:1100px;margin:auto;padding:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button{border:1px solid #764ba2;background:#fff;color:#764ba2;border-radius:20px;padding:7px 14px;cursor:pointer}
+button.on{background:#764ba2;color:#fff}
+#status{font-size:.9rem;color:#555;margin-bottom:12px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+article{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px #0001;display:flex;flex-direction:column}
+article img{width:100%;height:160px;object-fit:cover}
+.body{padding:16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.meta{font-size:.82rem;color:#667}
+h2{font-size:1.1rem;line-height:1.5}
+p{color:#555;font-size:.93rem;line-height:1.6}
+a{color:#5a4fcf;font-weight:600;text-decoration:none;margin-top:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌍 世界新聞中心</h1>
+  <div class="clocks" id="clocks"></div>
+</header>
+<main>
+  <div class="bar" id="bar"><button id="refresh">🔄 重新整理</button></div>
+  <div id="status" role="status"></div>
+  <div id="list"></div>
+</main>
+<script>
+const CITIES = [['🇺🇸 紐約','America/New_York'],['🇬🇧 倫敦','Europe/London'],['🇩🇪 柏林','Europe/Berlin'],['🇨🇳 北京','Asia/Shanghai'],['🇯🇵 東京','Asia/Tokyo']];
+// 要增減新聞來源，改這裡即可
+const FEEDS = [
+  {name:'BBC 中文', url:'https://feeds.bbci.co.uk/zhongwen/trad/rss.xml'},
+  {name:'中央社國際', url:'https://feeds.feedburner.com/rsscna/intworld'},
+  {name:'DW 中文', url:'https://rss.dw.com/rdf/rss-chi-all'},
+  {name:'BBC World', url:'https://feeds.bbci.co.uk/news/world/rss.xml'}
+];
+const KEY = 'worldNewsCache';
+let news = [], filter = '全部', busy = false;
+const $ = id => document.getElementById(id);
+
+function tick(){
+  const now = new Date();
+  $('clocks').innerHTML = CITIES.map(([n,z]) => `<div class="clock">${n}<b>${now.toLocaleTimeString('zh-TW',{timeZone:z,hourCycle:'h23'})}</b><small>${now.toLocaleDateString('zh-TW',{timeZone:z,month:'numeric',day:'numeric',weekday:'short'})}</small></div>`).join('');
+}
+
+async function get(url){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
+  try { const r = await fetch(url,{signal:c.signal}); if(!r.ok) throw new Error(r.status); return await r.text(); }
+  finally { clearTimeout(t); }
+}
+const plain = html => (new DOMParser().parseFromString(html || '','text/html').body.textContent || '').trim();
+
+async function viaRss2json(feed){
+  const data = JSON.parse(await get('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(feed.url)));
+  if(data.status !== 'ok') throw new Error('rss2json');
+  return data.items.map(i => ({title:i.title, link:i.link, desc:i.description, img:i.thumbnail || i.enclosure?.link,
+    time:Date.parse((i.pubDate || '').replace(' ','T') + 'Z')}));
+}
+// 備援：透過另一個代理取得原始 RSS 自行解析
+async function viaProxy(feed){
+  const xml = new DOMParser().parseFromString(await get('https://api.allorigins.win/raw?url=' + encodeURIComponent(feed.url)),'text/xml');
+  return [...xml.querySelectorAll('item')].map(i => {
+    const v = tag => i.getElementsByTagName(tag)[0]?.textContent.trim() || '';
+    return {title:v('title'), link:v('link'), desc:v('description'), time:Date.parse(v('pubDate') || v('dc:date'))};
+  });
+}
+async function loadFeed(feed){
+  let items;
+  try { items = await viaRss2json(feed); } catch { items = await viaProxy(feed); }
+  if(!items.length) throw new Error('empty');
+  return items.slice(0,10).map(i => ({...i, source:feed.name, title:plain(i.title), desc:plain(i.desc).slice(0,110)}));
+}
+
+function el(tag, text, cls){ const e = document.createElement(tag); if(text) e.textContent = text; if(cls) e.className = cls; return e; }
+const safe = u => /^https?:\/\//i.test(u || '');
+const fmt = t => t ? new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}) : '時間未提供';
+
+function render(){
+  $('list').replaceChildren(...news.filter(n => filter === '全部' || n.source === filter).map(n => {
+    const card = el('article'), body = el('div','','body');
+    if(safe(n.img)){ const img = el('img'); img.src = n.img; img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove(); card.append(img); }
+    body.append(el('div', `${n.source}・${fmt(n.time)}`,'meta'), el('h2', n.title), el('p', n.desc));
+    if(safe(n.link)){ const a = el('a','閱讀原文 →'); a.href = n.link; a.target = '_blank'; a.rel = 'noopener'; body.append(a); }
+    card.append(body); return card;
+  }));
+}
+
+async function loadNews(){
+  if(busy) return; busy = true;
+  $('status').textContent = '正在取得最新新聞…';
+  const results = await Promise.allSettled(FEEDS.map(loadFeed));
+  const failed = FEEDS.filter((f,i) => results[i].status === 'rejected').map(f => f.name);
+  if(failed.length < FEEDS.length){
+    // 失敗的來源保留上次抓到的內容
+    news = [...results.flatMap(r => r.value || []), ...news.filter(n => failed.includes(n.source))]
+      .sort((a,b) => (b.time || 0) - (a.time || 0));
+    try { localStorage.setItem(KEY, JSON.stringify(news)); } catch {}
+    $('status').textContent = `檢查時間：${fmt(Date.now())}（每 10 分鐘自動更新）` + (failed.length ? `；暫時無法取得：${failed.join('、')}` : '');
+  } else {
+    $('status').textContent = '⚠️ 無法取得新聞，請檢查網路後重試。' + (news.length ? '目前顯示的是上次的內容。' : '');
+  }
+  render(); busy = false;
+}
+
+['全部', ...FEEDS.map(f => f.name)].forEach(name => {
+  const b = el('button', name, name === filter ? 'on' : '');
+  b.onclick = () => { filter = name; document.querySelectorAll('#bar button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+  $('bar').append(b);
+});
+$('refresh').onclick = loadNews;
+try { news = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+tick(); setInterval(tick,1000);
+render(); loadNews(); setInterval(loadNews, 600000);
+</script>
+</body>
+</html>
